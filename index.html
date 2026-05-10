@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mitra Kasih EduBank - Portal Inovasi Guru</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #F8FAFC;
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #C5A021;
+            border-radius: 10px;
+        }
+
+        .navy-gradient {
+            background: linear-gradient(135deg, #002B5B 0%, #001A38 100%);
+        }
+
+        .gold-glow {
+            box-shadow: 0 4px 20px -5px rgba(197, 160, 33, 0.4);
+        }
+
+        .card-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        window.FirebaseSDK = { initializeApp, getFirestore, collection, addDoc, onSnapshot, query, doc, getAuth, signInAnonymously, onAuthStateChanged };
+    </script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { initializeApp, getFirestore, collection, addDoc, onSnapshot, query, getAuth, signInAnonymously, onAuthStateChanged } = window.FirebaseSDK;
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'mitra-kasih-edubank';
+
+        const Logo = () => (
+            <div className="flex items-center gap-3">
+                <div className="relative flex items-center justify-center">
+                    <svg viewBox="0 0 100 100" className="w-10 h-10 drop-shadow-md">
+                        <circle cx="50" cy="50" r="45" fill="#002B5B" />
+                        <path d="M30 70 L50 30 L70 70" stroke="#C5A021" strokeWidth="8" fill="none" strokeLinecap="round" />
+                        <circle cx="50" cy="45" r="8" fill="#C5A021" />
+                    </svg>
+                </div>
+                <div className="flex flex-col leading-none">
+                    <span className="text-[#002B5B] font-extrabold text-xl tracking-tighter uppercase">Mitra Kasih</span>
+                    <span className="text-[#C5A021] text-[10px] font-bold tracking-[0.2em] uppercase">EduBank Portal</span>
+                </div>
+            </div>
+        );
+
+        const Badge = ({ children, variant = "default" }) => {
+            const styles = {
+                default: "bg-slate-100 text-slate-700 border-slate-200",
+                navy: "bg-[#002B5B] text-white border-[#002B5B]",
+                gold: "bg-[#C5A021]/10 text-[#C5A021] border-[#C5A021]/20",
+                success: "bg-emerald-50 text-emerald-700 border-emerald-100",
+            };
+            return (
+                <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${styles[variant]}`}>
+                    {children}
+                </span>
+            );
+        };
+
+        const App = () => {
+            const [user, setUser] = useState(null);
+            const [activities, setActivities] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [isFormOpen, setIsFormOpen] = useState(false);
+            const [selectedActivity, setSelectedActivity] = useState(null);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [filters, setFilters] = useState({ type: 'All', level: 'All' });
+
+            const [formData, setFormData] = useState({
+                name: '', teacher: '', date: new Date().toISOString().split('T')[0],
+                level: 'Elementary', studentCount: '', duration: '',
+                objectives: '', type: 'Warmer', skills: '',
+                preparation: '', procedure: '', classroomLanguage: '',
+                noiseLevel: 'Medium', energyLevel: 'Moderate'
+            });
+
+            useEffect(() => {
+                const initAuth = async () => {
+                    try { await signInAnonymously(auth); } catch(e) { console.error(e); }
+                };
+                initAuth();
+                const unsubscribe = onAuthStateChanged(auth, setUser);
+                return () => unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (!user) return;
+                const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'activities'));
+                const unsubscribe = onSnapshot(q, (snapshot) => {
+                    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setActivities(data.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+                    setLoading(false);
+                }, (error) => {
+                    console.error("Firestore Error:", error);
+                    setLoading(false);
+                });
+                return () => unsubscribe();
+            }, [user]);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                try {
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'activities'), {
+                        ...formData,
+                        userId: user.uid,
+                        createdAt: new Date().toISOString()
+                    });
+                    setIsFormOpen(false);
+                    setFormData({ ...formData, name: '', objectives: '', procedure: '', classroomLanguage: '' });
+                } catch (err) { console.error(err); }
+            };
+
+            const filteredActivities = activities.filter(act => {
+                const matchesSearch = act.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                                    act.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
+                const matchesType = filters.type === 'All' || act.type === filters.type;
+                const matchesLevel = filters.level === 'All' || act.level === filters.level;
+                return matchesSearch && matchesType && matchesLevel;
+            });
+
+            return (
+                <div className="min-h-screen">
+                    {}
+                    <nav className="sticky top-0 z-40 bg-white border-b-4 border-[#C5A021] px-6 py-4 shadow-md">
+                        <div className="max-w-7xl mx-auto flex justify-between items-center">
+                            <Logo />
+                            <button 
+                                onClick={() => setIsFormOpen(true)}
+                                className="bg-[#002B5B] hover:bg-[#001F42] text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all gold-glow active:scale-95"
+                            >
+                                <i className="fas fa-plus"></i> <span className="hidden sm:inline">Input Modul</span>
+                            </button>
+                        </div>
+                    </nav>
+
+                    <main className="max-w-7xl mx-auto p-6 md:p-10">
+                        {}
+                        <div className="mb-10 text-center md:text-left">
+                            <h2 className="text-3xl font-extrabold text-[#002B5B] mb-2 tracking-tight">Pusat Aktivitas Pembelajaran</h2>
+                            <p className="text-slate-500 max-w-2xl">Arsip digital kegiatan Warmer, Filler, dan Ice Breaking eksklusif untuk guru Mitra Kasih School.</p>
+                        </div>
+
+                        {/* Search Bar */}
+                        <div className="flex flex-col md:flex-row gap-4 mb-12">
+                            <div className="relative flex-grow">
+                                <i className="fas fa-search absolute left-5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                <input 
+                                    type="text" 
+                                    placeholder="Cari judul modul atau nama rekan guru..."
+                                    className="w-full pl-14 pr-6 py-5 bg-white border border-slate-200 rounded-[1.5rem] focus:border-[#002B5B] outline-none shadow-sm font-medium transition-all"
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                />
+                            </div>
+                            <div className="flex gap-2">
+                                <select 
+                                    className="px-6 py-5 bg-white border border-slate-200 rounded-[1.5rem] text-sm font-bold text-[#002B5B] outline-none cursor-pointer shadow-sm hover:border-[#C5A021] transition-all"
+                                    onChange={(e) => setFilters({...filters, type: e.target.value})}
+                                >
+                                    <option value="All">Semua Jenis</option>
+                                    <option value="Warmer">Warmer</option>
+                                    <option value="Filler">Filler</option>
+                                    <option value="Ice Breaking">Ice Breaking</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {}
+                        {loading ? (
+                            <div className="py-20 text-center">
+                                <div className="inline-block w-10 h-10 border-4 border-[#002B5B] border-t-[#C5A021] rounded-full animate-spin"></div>
+                                <p className="mt-4 font-bold text-[#002B5B]">Sinkronisasi EduBank...</p>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                                {filteredActivities.map(act => (
+                                    <div 
+                                        key={act.id}
+                                        onClick={() => setSelectedActivity(act)}
+                                        className="card-hover bg-white rounded-[2rem] border border-slate-100 p-8 cursor-pointer relative overflow-hidden flex flex-col"
+                                    >
+                                        <div className="absolute top-0 left-0 w-full h-1.5 bg-[#C5A021]"></div>
+                                        <div className="flex justify-between items-start mb-6">
+                                            <Badge variant="navy">{act.type}</Badge>
+                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest"><i className="far fa-clock mr-1 text-[#C5A021]"></i> {act.duration} Min</span>
+                                        </div>
+                                        <h3 className="text-xl font-extrabold text-[#002B5B] mb-4 line-clamp-2 leading-tight flex-grow">
+                                            {act.name}
+                                        </h3>
+                                        <div className="pt-6 border-t border-slate-50 flex items-center gap-3">
+                                            <div className="w-10 h-10 rounded-full navy-gradient flex items-center justify-center text-white text-xs font-bold border-2 border-[#C5A021]">
+                                                {act.teacher?.charAt(0).toUpperCase() || 'G'}
+                                            </div>
+                                            <div className="flex flex-col">
+                                                <span className="text-xs font-bold text-[#002B5B]">{act.teacher || 'Guest Teacher'}</span>
+                                                <span className="text-[10px] text-slate-400 uppercase font-bold tracking-tighter">{act.level}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </main>
+
+                    {}
+                    {selectedActivity && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#002B5B]/80 backdrop-blur-sm p-4 overflow-y-auto">
+                            <div className="bg-white w-full max-w-4xl my-auto rounded-[3rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                                <div className="p-8 md:p-12 max-h-[90vh] overflow-y-auto custom-scroll">
+                                    <button onClick={() => setSelectedActivity(null)} className="float-right p-3 bg-slate-100 rounded-2xl text-slate-400 hover:text-[#002B5B] transition-colors"><i className="fas fa-times fa-lg"></i></button>
+                                    <Badge variant="gold">{selectedActivity.type}</Badge>
+                                    <h2 className="text-4xl md:text-5xl font-extrabold text-[#002B5B] mt-6 mb-8 tracking-tighter leading-[1.1]">{selectedActivity.name}</h2>
+                                    
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-8 bg-slate-50 rounded-[2rem] mb-10">
+                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Penyusun: <span className="block text-slate-900 text-sm mt-1">{selectedActivity.teacher}</span></div>
+                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Level: <span className="block text-slate-900 text-sm mt-1">{selectedActivity.level}</span></div>
+                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Durasi: <span className="block text-slate-900 text-sm mt-1">{selectedActivity.duration}m</span></div>
+                                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Siswa: <span className="block text-slate-900 text-sm mt-1">{selectedActivity.studentCount || '-'}</span></div>
+                                    </div>
+
+                                    <div className="space-y-12">
+                                        <section>
+                                            <h4 className="font-extrabold text-[#C5A021] uppercase text-xs tracking-widest mb-4 flex items-center gap-2">
+                                                <i className="fas fa-bullseye"></i> Tujuan Pembelajaran
+                                            </h4>
+                                            <p className="text-slate-700 text-lg leading-relaxed italic border-l-4 border-[#C5A021] pl-6">{selectedActivity.objectives}</p>
+                                        </section>
+
+                                        <section>
+                                            <h4 className="font-extrabold text-[#002B5B] uppercase text-xs tracking-widest mb-4 flex items-center gap-2">
+                                                <i className="fas fa-list-ol"></i> Langkah Pelaksanaan
+                                            </h4>
+                                            <div className="bg-slate-50 p-8 rounded-[2rem] text-slate-800 whitespace-pre-line leading-loose text-base font-medium border border-slate-100 shadow-inner">
+                                                {selectedActivity.procedure}
+                                            </div>
+                                        </section>
+
+                                        <section className="bg-[#002B5B] p-10 rounded-[2.5rem] text-white shadow-xl relative overflow-hidden">
+                                            <div className="absolute top-0 right-0 w-32 h-32 bg-[#C5A021] opacity-10 rounded-full blur-3xl -mr-10 -mt-10"></div>
+                                            <h4 className="text-[10px] font-bold text-[#C5A021] uppercase tracking-[0.3em] mb-4">Classroom Language</h4>
+                                            <p className="text-2xl font-extrabold italic leading-snug">"{selectedActivity.classroomLanguage || 'Tidak ada instruksi khusus.'}"</p>
+                                        </section>
+                                    </div>
+                                    
+                                    <div className="mt-12 pt-8 border-t border-slate-100 flex justify-between items-center text-[10px] font-bold text-slate-300 uppercase tracking-widest">
+                                        <span>© Mitra Kasih Edubank</span>
+                                        <span>Dibuat: {new Date(selectedActivity.createdAt).toLocaleDateString()}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {}
+                    {isFormOpen && (
+                        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#002B5B]/90 backdrop-blur-md p-4">
+                            <div className="bg-white w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-bottom-10 duration-500">
+                                <div className="px-10 py-8 navy-gradient text-white flex justify-between items-center">
+                                    <div>
+                                        <h3 className="text-2xl font-bold tracking-tight">Input Modul Baru</h3>
+                                        <p className="text-[#C5A021] text-[10px] font-bold uppercase tracking-widest">Bagikan Inspirasi ke Rekan Guru</p>
+                                    </div>
+                                    <button onClick={() => setIsFormOpen(false)} className="w-10 h-10 flex items-center justify-center hover:bg-white/10 rounded-full transition-all"><i className="fas fa-times fa-lg"></i></button>
+                                </div>
+                                <form onSubmit={handleSubmit} className="p-10 space-y-8 overflow-y-auto max-h-[70vh] custom-scroll">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Judul Kegiatan *</label>
+                                        <input required className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-[#C5A021] font-bold text-[#002B5B] transition-all" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Contoh: Vocabulary Bingo Challenge" />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-6">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Nama Guru</label>
+                                            <input className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-[#C5A021] font-bold text-[#002B5B]" value={formData.teacher} onChange={e => setFormData({...formData, teacher: e.target.value})} placeholder="Ms. Linda" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Jenis Modul</label>
+                                            <select className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold text-[#002B5B] outline-none" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}>
+                                                <option>Warmer</option>
+                                                <option>Filler</option>
+                                                <option>Ice Breaking</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Tujuan Spesifik</label>
+                                        <textarea className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-[#C5A021]" rows="2" value={formData.objectives} onChange={e => setFormData({...formData, objectives: e.target.value})} placeholder="Meningkatkan penguasaan kosa kata hewan..."></textarea>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Prosedur Pelaksanaan *</label>
+                                        <textarea required className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-[#C5A021]" rows="4" value={formData.procedure} onChange={e => setFormData({...formData, procedure: e.target.value})} placeholder="1. Bagi siswa menjadi 2 grup..."></textarea>
+                                    </div>
+                                    <div className="pt-6 border-t border-slate-100 flex justify-end gap-6">
+                                        <button type="button" onClick={() => setIsFormOpen(false)} className="px-6 py-3 text-slate-400 font-bold uppercase text-xs tracking-widest hover:text-[#002B5B]">Batal</button>
+                                        <button type="submit" className="px-10 py-4 bg-[#C5A021] text-white rounded-2xl font-bold uppercase text-xs tracking-widest shadow-lg shadow-[#C5A021]/20 hover:bg-[#A6861B] transition-all active:scale-95">Simpan Modul</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    <footer className="text-center py-12 border-t border-slate-100 mt-10">
+                        <Logo />
+                        <p className="mt-4 text-[10px] font-bold tracking-[0.4em] uppercase text-slate-300">Building Innovation in Education</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
